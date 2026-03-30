@@ -1,144 +1,160 @@
 # ETF Momentum Alert
 
-Python CLI that pulls ETF data with **yfinance** (no API key), evaluates session-style signals, and prints human-readable lines and a **stance** per symbol.
+Session-style **context** for US tickers (ETFs or stocks): prior close, gap, premarket range, **RTH VWAP**, volume spikes, moving averages, and a simple **stance** — via **CLI** or a **web dashboard**. Data from **[yfinance](https://github.com/ranaroussi/yfinance)** (no API key).
 
-**Not financial advice.** For education and automation scaffolding only.
+> **Educational / tooling only — not financial advice.**
 
-## Requirements
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 
-- **Python 3.10+**
-- Windows PowerShell (paths below use your project folder)
+## Why this exists
 
-## Install
+Outputs are framed as **bullish**, **bearish**, **neutral**, or **watch continuation / reversal**, with short reasons — useful for scanning a watchlist or learning how session metrics fit together.
+
+## Features
+
+| | CLI | Web dashboard |
+|---|-----|----------------|
+| **Symbols** | `--symbols A,B,C` | Add/remove tickers; list saved in **localStorage** |
+| **Defaults** | SPY, QQQ, IWM, DIA, XLF, XLK, XLE | Same seven on first visit |
+| **Output** | Text to stdout | Dark UI + **IWM vs SPY** strip when applicable |
+| **Automation** | `--loop` (seconds) | Auto-refresh 3 / 5 / 15 min (**off** by default) |
+| **API** | — | `POST /api/analyze` |
+
+**Signals:** % vs prior close, gap (RTH open), premarket high/low (**04:00–09:30 ET**), breakout vs range, **RTH VWAP**, volume vs same time-of-day baseline, daily **20/50 SMA**, intraday **9/21 EMA** (5m), **IWM vs SPY** spread on **% vs prior close**. Details: [Signal definitions](#signal-definitions-summary) · **[`docs/CODE_WALKTHROUGH.md`](docs/CODE_WALKTHROUGH.md)**
+
+## Quick start
+
+```bash
+git clone https://github.com/Eveliox/etf-momentum-alert-agent.git
+cd etf-momentum-alert-agent
+python -m venv .venv
+```
+
+**Windows (PowerShell)**
 
 ```powershell
-cd "C:\Users\eveli\OneDrive\Desktop\ETF Momentum Alert Agent"
-python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
-Optional: copy `.env.example` to `.env` and add keys if you later swap to Polygon/Alpaca (not used in v1).
+**macOS / Linux**
 
-## Run
-
-```powershell
-python main.py
+```bash
+source .venv/bin/activate
+pip install -r requirements.txt
 ```
 
-Default symbols: `SPY`, `QQQ`, `IWM`, `DIA`, `XLF`, `XLK`, `XLE`.
+Optional: copy `.env.example` to `.env` for future API keys (Polygon / Alpaca — not used in v1).
 
-```powershell
-python main.py --symbols SPY,QQQ
+### CLI
+
+```bash
+python main.py
+python main.py --symbols SPY,QQQ,AAPL
+python main.py --loop 300   # seconds; Ctrl+C to stop
 python -m etf_momentum
 ```
 
-Re-run on an interval (seconds), e.g. every 5 minutes:
+### Web dashboard
 
-```powershell
-python main.py --loop 300
-```
-
-Use **Ctrl+C** to stop a loop.
-
-### Windows Task Scheduler (optional)
-
-1. Open Task Scheduler → **Create Basic Task**.
-2. Trigger: daily (or at log on) at your desired time.
-3. Action: **Start a program**.
-4. Program: `C:\Users\eveli\OneDrive\Desktop\ETF Momentum Alert Agent\.venv\Scripts\python.exe`
-5. Arguments: `main.py`
-6. Start in: `C:\Users\eveli\OneDrive\Desktop\ETF Momentum Alert Agent`
-
-Or run `pythonw` / a wrapper script if you want no console window (not included).
-
-## Market hours and assumptions
-
-- **Timezone:** `America/New_York` (US/Eastern) for session boundaries.
-- **Premarket window:** **04:00–09:30** ET (bars with timestamp `t` where `04:00 <= t < 09:30` on that calendar date). Premarket high/low are the max/min **High**/**Low** of 5m bars in that window for the **session date** being analyzed.
-- **Regular session (RTH):** **09:30–16:00** ET for VWAP and RTH open.
-- **Session date:** Latest calendar date that appears in the **5m intraday** feed (so on weekends you typically see the last trading day in the data).
-
-## Data source limitations (yfinance)
-
-- **No API key**; convenient but **not** a guaranteed real-time professional feed.
-- **Delayed / aggregated** data is possible depending on symbol and Yahoo’s feed; **premarket** coverage can be **incomplete or missing** for some symbols or times.
-- **Intraday history** length is limited (we use **5m** bars, **5d** lookback for volume baselines).
-- If bars are missing, signals degrade gracefully (e.g. “n/a”, fewer lines).
-
-## Signal definitions (summary)
-
-| Signal | Definition (code documents details) |
-|--------|-------------------------------------|
-| Price vs prior close | Last 5m close vs **prior daily** close (from daily history). |
-| Gap | RTH **open** vs prior daily close (when RTH bars exist). |
-| Volume spike | Last bar volume vs **average volume at the same clock time (HH:MM)** on **prior** days in the 5m history; spike if ratio ≥ **1.8×** (see `config.py`). |
-| Premarket breakout | Last price **>** premarket high or **<** premarket low. |
-| Daily MA trend | **20** and **50** **SMA** on daily closes; stacked MAs = trend. |
-| Intraday MA | **9** / **21** **EMA** on 5m closes for the session. |
-| VWAP | **RTH-only** session VWAP from 09:30 using typical price \((H+L+C)/3\). “Weak below VWAP” if close &lt; VWAP × (1 − **0.08%**). |
-| Relative strength | **IWM vs SPY**: difference in **% vs prior close**; notable if \|diff\| ≥ **0.15%**. |
-
-**Stance** uses a simple **confluence score** (VWAP, prior close, daily MAs, premarket levels, volume). Ties map to **neutral** or **watch for continuation / reversal** at intermediate scores.
-
-## Web dashboard
-
-A small **FastAPI** app serves a **dark-themed** dashboard (static HTML/CSS/JS): add/remove any tickers, persist the watchlist in **localStorage**, and **Refresh** or optional **auto-refresh** (3 / 5 / 15 minutes; off by default to avoid hammering Yahoo).
-
-**First visit:** if the browser has no saved list, the UI loads the same **default seven** symbols as the CLI (`SPY`, `QQQ`, `IWM`, …).
-
-**Relative strength strip:** If **IWM** is on the watchlist, **SPY** is fetched in the background when needed; the strip shows **IWM − SPY** spread in **percentage points** vs prior close (same idea as the CLI). If neither symbol is analyzed successfully, a short hint may appear.
-
-**Card “vs VWAP (%)”:** \((\text{last} - \text{VWAP}) / \text{VWAP} \times 100\), using RTH session VWAP from the core package. **Gap vs prior** is RTH open vs previous daily close, shown as a percent.
-
-### Run the web app (Windows PowerShell)
-
-```powershell
-cd "C:\Users\eveli\OneDrive\Desktop\ETF Momentum Alert Agent"
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+```bash
 python -m uvicorn web.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Open **http://127.0.0.1:8000/** in your browser.
+Open **http://127.0.0.1:8000/**
 
-#### If you see `WinError 10013` on Windows
+<details>
+<summary><b>Windows: WinError 10013 (port in use)</b></summary>
 
-Usually **port 8000 is already in use** (e.g. another `uvicorn` still running). Check and stop it:
+Another process is usually bound to **8000**. Either stop it:
 
 ```powershell
 netstat -ano | findstr ":8000"
 taskkill /PID <pid_from_last_column> /F
 ```
 
-Or use a free port, e.g. **8080**:
+Or use another port:
 
 ```powershell
 python -m uvicorn web.main:app --reload --host 127.0.0.1 --port 8080
 ```
 
-Then open **http://127.0.0.1:8080/**.
+Then open **http://127.0.0.1:8080/**
+</details>
 
-**API (optional):**
+### REST API
 
-- `GET /api/defaults` — recommended default symbol list
-- `GET /api/symbols` — note that the watchlist is client-side; returns `recommended` list
-- `POST /api/analyze` — body: `{"symbols": ["SPY", "AAPL", ...]}` (max 25) — JSON with per-symbol `ok`/`data` or `error`, plus `relative_strength` and `session_date`
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/defaults` | Default symbol list |
+| `GET` | `/api/symbols` | Notes + `recommended` (watchlist is client-side) |
+| `POST` | `/api/analyze` | `{"symbols":["SPY","AAPL"]}` — max **25**; returns per-symbol `ok` / `data` / `error`, `relative_strength`, `session_date` |
 
-## Layout
+Example (PowerShell):
 
-- `main.py` — CLI entrypoint
-- `web/main.py` — FastAPI app + static dashboard
-- `web/service.py` — batch analysis and JSON payloads
-- `web/schemas.py` — request validation
-- `web/static/` — `index.html`, `styles.css`, `app.js`
-- `etf_momentum/config.py` — thresholds and universe
-- `etf_momentum/fetch.py` — yfinance loading and timezone normalization
-- `etf_momentum/indicators.py` — MA, VWAP, session filters
-- `etf_momentum/rules.py` — signals and stance
-- `etf_momentum/formatter.py` — stdout text
-- `etf_momentum/cli.py` — argparse and optional loop
+```powershell
+curl.exe -s -X POST http://127.0.0.1:8000/api/analyze -H "Content-Type: application/json" -d "{\"symbols\":[\"SPY\",\"IWM\"]}"
+```
+
+## Project layout
+
+```
+├── main.py                 # CLI entry
+├── requirements.txt
+├── etf_momentum/           # Core library + CLI
+├── web/                    # FastAPI + static UI
+│   ├── main.py
+│   ├── service.py
+│   ├── schemas.py
+│   └── static/
+└── docs/
+    └── CODE_WALKTHROUGH.md
+```
+
+## Market assumptions
+
+- **Timezone:** `America/New_York`
+- **Premarket:** 04:00 ≤ *t* &lt; 09:30 ET (5m bar filter)
+- **RTH:** 09:30–16:00 ET for VWAP and RTH open
+- **Session date:** Latest calendar day in the 5m feed (weekends → last session in data)
+
+## Data limitations
+
+yfinance may be **delayed**, **incomplete** (especially premarket), or **rate-limited**. This is not a professional market data product.
+
+## Signal definitions (summary)
+
+| Signal | Definition |
+|--------|------------|
+| vs prior close | Last 5m close vs prior **daily** close |
+| Gap | RTH open vs prior daily close |
+| Volume spike | vs same **HH:MM** on prior days; ≥ **1.8×** → spike (`etf_momentum/config.py`) |
+| PM breakout | Last vs premarket high/low |
+| Daily MA | 20 / 50 **SMA** |
+| Intraday MA | 9 / 21 **EMA** (5m) |
+| VWAP | RTH session VWAP; “weak below” if &lt; VWAP × (1 − **0.08%**) |
+| Rel. strength | IWM − SPY on % vs prior; notable if \|diff\| ≥ **0.15%** |
+
+**Stance:** Confluence score in `etf_momentum/rules.py`.
+
+## Windows Task Scheduler (CLI only, optional)
+
+1. Task Scheduler → **Create Basic Task**
+2. Trigger: daily or at log on
+3. Action: **Start a program**
+4. **Program:** `...\etf-momentum-alert-agent\.venv\Scripts\python.exe`
+5. **Arguments:** `main.py`
+6. **Start in:** your project folder
+
+Or run `pythonw` with a wrapper if you want no console (not included).
+
+## Learn the code
+
+See **[`docs/CODE_WALKTHROUGH.md`](docs/CODE_WALKTHROUGH.md)** for architecture, data flow, and exercises.
 
 ## Disclaimer
 
-This software does not provide investment, tax, or legal advice. Markets involve risk. Past simulated signals are not indicative of future results. You are responsible for your own trading decisions.
+This software does **not** provide investment, tax, or legal advice. Markets involve risk. Market data may be wrong or stale. Past or simulated signals are not indicative of future results. You are responsible for your own decisions.
+
+---
+<sub>Python · FastAPI · yfinance</sub>
