@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ETF Momentum Alert</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="header">
+        <div class="header-left">
+          <h1>ETF Momentum Alert</h1>
+          <p class="tagline">Session-style signals — not financial advice</p>
+        </div>
+        <div class="header-right">
+          <div id="session-info" class="session-info muted">Session: —</div>
+          <div id="refresh-info" class="session-info muted">Last refresh: —</div>
+        </div>
+      </header>
+
+      <section class="toolbar">
+        <form id="add-form" class="add-form" autocomplete="off">
+          <input
+            id="symbol-input"
+            type="text"
+            placeholder="Ticker (e.g. SPY)"
+            maxlength="12"
+            aria-label="Ticker symbol"
+          />
+          <button type="submit">Add</button>
+          <button type="button" id="btn-refresh" class="primary">Refresh</button>
+        </form>
+        <div class="toolbar-right">
+          <label class="auto-refresh">
+            <input type="checkbox" id="auto-refresh" />
+            Auto-refresh
+          </label>
+          <select id="auto-interval" aria-label="Auto-refresh interval">
+            <option value="3">3 min</option>
+            <option value="5" selected>5 min</option>
+            <option value="15">15 min</option>
+          </select>
+        </div>
+      </section>
+
+      <section id="rs-strip" class="rs-strip hidden" aria-live="polite">
+        <div class="rs-header">
+          <span class="rs-title">Relative strength</span>
+          <span class="rs-sub">IWM vs SPY (% vs prior close)</span>
+        </div>
+        <div id="rs-bar-wrap" class="rs-bar-wrap">
+          <span class="rs-label-left">SPY stronger</span>
+          <div class="rs-track">
+            <div id="rs-fill" class="rs-fill"></div>
+            <div id="rs-marker" class="rs-marker"></div>
+          </div>
+          <span class="rs-label-right">IWM stronger</span>
+        </div>
+        <div id="rs-meta" class="rs-meta muted"></div>
+        <div id="rs-message" class="rs-message"></div>
+      </section>
+
+      <section id="rs-hint" class="rs-hint muted hidden"></section>
+
+      <main id="grid" class="grid" aria-live="polite"></main>
+
+      <div id="empty-state" class="empty-state hidden">
+        <p>No tickers yet. Add symbols above or load defaults from the first visit.</p>
+      </div>
+
+      <footer class="footer">
+        Not financial advice. Data may be delayed or incomplete (yfinance). For education only.
+      </footer>
+    </div>
+    <script src="/static/app.js"></script>
+  </body>
+</html>
